@@ -500,6 +500,386 @@ static int test_token_delimiters(void)
     return 1;
 }
 
+/* ===== PHASE 3: LEXER TESTS ===== */
+
+/* Helper: Create temporary source file for lexer testing */
+static source_file_t *test_create_source(const char *filename, const char *content)
+{
+    FILE *fp = fopen(filename, "w");
+    if (fp == NULL) {
+        return NULL;
+    }
+    fprintf(fp, "%s", content);
+    fclose(fp);
+    
+    source_file_t *file = source_file_create(filename);
+    if (file == NULL || source_file_load(file) != 0) {
+        if (file != NULL) {
+            source_file_destroy(file);
+        }
+        return NULL;
+    }
+    
+    return file;
+}
+
+/* Test: lexer creation and destruction */
+static int test_lexer_create_destroy(void)
+{
+    const char *test_filename = "/tmp/cforge_test_lex1.c";
+    const char *content = "int x = 42;";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    TEST_ASSERT_NOT_NULL(src, "source file created");
+    
+    lexer_t *lexer = lexer_create(src);
+    TEST_ASSERT_NOT_NULL(lexer, "lexer created");
+    TEST_ASSERT_EQUAL((long)lexer->current_pos, 0, "lexer starts at position 0");
+    
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: lexer scans identifier */
+static int test_lexer_identifier(void)
+{
+    const char *test_filename = "/tmp/cforge_test_lex_id.c";
+    const char *content = "main";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    TEST_ASSERT_NOT_NULL(src, "source file created");
+    
+    lexer_t *lexer = lexer_create(src);
+    TEST_ASSERT_NOT_NULL(lexer, "lexer created");
+    
+    token_t *token = lexer_next_token(lexer);
+    TEST_ASSERT_NOT_NULL(token, "token created");
+    TEST_ASSERT_EQUAL(token->type, TOKEN_IDENTIFIER, "token type is IDENTIFIER");
+    TEST_ASSERT_EQUAL(token->length, 4, "identifier length correct");
+    
+    token_destroy(token);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: lexer scans keywords */
+static int test_lexer_keyword(void)
+{
+    const char *test_filename = "/tmp/cforge_test_lex_kw.c";
+    const char *content = "return";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    TEST_ASSERT_NOT_NULL(src, "source file created");
+    
+    lexer_t *lexer = lexer_create(src);
+    TEST_ASSERT_NOT_NULL(lexer, "lexer created");
+    
+    token_t *token = lexer_next_token(lexer);
+    TEST_ASSERT_NOT_NULL(token, "token created");
+    TEST_ASSERT_EQUAL(token->type, TOKEN_KW_RETURN, "token type is KW_RETURN");
+    
+    token_destroy(token);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: lexer scans integer literal */
+static int test_lexer_integer_literal(void)
+{
+    const char *test_filename = "/tmp/cforge_test_lex_int.c";
+    const char *content = "42";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    TEST_ASSERT_NOT_NULL(src, "source file created");
+    
+    lexer_t *lexer = lexer_create(src);
+    TEST_ASSERT_NOT_NULL(lexer, "lexer created");
+    
+    token_t *token = lexer_next_token(lexer);
+    TEST_ASSERT_NOT_NULL(token, "token created");
+    TEST_ASSERT_EQUAL(token->type, TOKEN_INT_LITERAL, "token type is INT_LITERAL");
+    TEST_ASSERT_EQUAL(token->length, 2, "literal length correct");
+    
+    token_destroy(token);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: lexer scans hex and octal literals */
+static int test_lexer_hex_octal_literals(void)
+{
+    /* Test hex */
+    {
+        const char *test_filename = "/tmp/cforge_test_lex_hex.c";
+        const char *content = "0xFF";
+        
+        source_file_t *src = test_create_source(test_filename, content);
+        TEST_ASSERT_NOT_NULL(src, "hex source file created");
+        
+        lexer_t *lexer = lexer_create(src);
+        token_t *token = lexer_next_token(lexer);
+        TEST_ASSERT_EQUAL(token->type, TOKEN_INT_LITERAL, "hex token type");
+        TEST_ASSERT_EQUAL(token->length, 4, "hex literal length");
+        
+        token_destroy(token);
+        lexer_destroy(lexer);
+        source_file_destroy(src);
+        remove(test_filename);
+    }
+    
+    /* Test octal */
+    {
+        const char *test_filename = "/tmp/cforge_test_lex_oct.c";
+        const char *content = "077";
+        
+        source_file_t *src = test_create_source(test_filename, content);
+        TEST_ASSERT_NOT_NULL(src, "octal source file created");
+        
+        lexer_t *lexer = lexer_create(src);
+        token_t *token = lexer_next_token(lexer);
+        TEST_ASSERT_EQUAL(token->type, TOKEN_INT_LITERAL, "octal token type");
+        TEST_ASSERT_EQUAL(token->length, 3, "octal literal length");
+        
+        token_destroy(token);
+        lexer_destroy(lexer);
+        source_file_destroy(src);
+        remove(test_filename);
+    }
+    
+    return 1;
+}
+
+/* Test: lexer scans string literal */
+static int test_lexer_string_literal(void)
+{
+    const char *test_filename = "/tmp/cforge_test_lex_str.c";
+    const char *content = "\"hello\"";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    TEST_ASSERT_NOT_NULL(src, "source file created");
+    
+    lexer_t *lexer = lexer_create(src);
+    token_t *token = lexer_next_token(lexer);
+    TEST_ASSERT_EQUAL(token->type, TOKEN_STRING_LITERAL, "token type is STRING_LITERAL");
+    TEST_ASSERT_EQUAL(token->length, 7, "string literal length");
+    
+    token_destroy(token);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: lexer scans character literal */
+static int test_lexer_char_literal(void)
+{
+    const char *test_filename = "/tmp/cforge_test_lex_char.c";
+    const char *content = "'a'";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    TEST_ASSERT_NOT_NULL(src, "source file created");
+    
+    lexer_t *lexer = lexer_create(src);
+    token_t *token = lexer_next_token(lexer);
+    TEST_ASSERT_EQUAL(token->type, TOKEN_CHAR_LITERAL, "token type is CHAR_LITERAL");
+    TEST_ASSERT_EQUAL(token->length, 3, "char literal length");
+    
+    token_destroy(token);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: lexer scans operators */
+static int test_lexer_operators(void)
+{
+    const char *test_filename = "/tmp/cforge_test_lex_ops.c";
+    const char *content = "++ == -> << &&";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    TEST_ASSERT_NOT_NULL(src, "source file created");
+    
+    lexer_t *lexer = lexer_create(src);
+    
+    /* Scan ++ */
+    token_t *token = lexer_next_token(lexer);
+    TEST_ASSERT_EQUAL(token->type, TOKEN_INCREMENT, "++ operator");
+    TEST_ASSERT_EQUAL(token->length, 2, "++ length");
+    token_destroy(token);
+    
+    /* Skip space (returned as NEWLINE or skipped) - just get next token */
+    token = lexer_next_token(lexer);
+    TEST_ASSERT_EQUAL(token->type, TOKEN_EQ, "== operator");
+    token_destroy(token);
+    
+    /* Get -> */
+    token = lexer_next_token(lexer);
+    TEST_ASSERT_EQUAL(token->type, TOKEN_ARROW, "-> operator");
+    token_destroy(token);
+    
+    /* Get << */
+    token = lexer_next_token(lexer);
+    TEST_ASSERT_EQUAL(token->type, TOKEN_LSHIFT, "<< operator");
+    token_destroy(token);
+    
+    /* Get && */
+    token = lexer_next_token(lexer);
+    TEST_ASSERT_EQUAL(token->type, TOKEN_LOGICAL_AND, "&& operator");
+    token_destroy(token);
+    
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: lexer scans delimiters */
+static int test_lexer_delimiters(void)
+{
+    const char *test_filename = "/tmp/cforge_test_lex_delim.c";
+    const char *content = "(){}[];,";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    TEST_ASSERT_NOT_NULL(src, "source file created");
+    
+    lexer_t *lexer = lexer_create(src);
+    
+    token_type_t expected[] = {
+        TOKEN_LPAREN, TOKEN_RPAREN, TOKEN_LBRACE, TOKEN_RBRACE,
+        TOKEN_LBRACKET, TOKEN_RBRACKET, TOKEN_SEMICOLON, TOKEN_COMMA
+    };
+    
+    for (size_t i = 0; i < sizeof(expected) / sizeof(expected[0]); i++) {
+        token_t *token = lexer_next_token(lexer);
+        TEST_ASSERT_EQUAL(token->type, expected[i], "delimiter type correct");
+        token_destroy(token);
+    }
+    
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: lexer skips line comments */
+static int test_lexer_line_comment(void)
+{
+    const char *test_filename = "/tmp/cforge_test_lex_lc.c";
+    const char *content = "int // comment\nx";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    TEST_ASSERT_NOT_NULL(src, "source file created");
+    
+    lexer_t *lexer = lexer_create(src);
+    
+    token_t *token = lexer_next_token(lexer);
+    TEST_ASSERT_EQUAL(token->type, TOKEN_KW_INT, "keyword before comment");
+    token_destroy(token);
+    
+    token = lexer_next_token(lexer);
+    TEST_ASSERT_EQUAL(token->type, TOKEN_NEWLINE, "newline after comment");
+    token_destroy(token);
+    
+    token = lexer_next_token(lexer);
+    TEST_ASSERT_EQUAL(token->type, TOKEN_IDENTIFIER, "identifier after newline");
+    token_destroy(token);
+    
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: lexer skips block comments */
+static int test_lexer_block_comment(void)
+{
+    const char *test_filename = "/tmp/cforge_test_lex_bc.c";
+    const char *content = "int /* comment */ x";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    TEST_ASSERT_NOT_NULL(src, "source file created");
+    
+    lexer_t *lexer = lexer_create(src);
+    
+    token_t *token = lexer_next_token(lexer);
+    TEST_ASSERT_EQUAL(token->type, TOKEN_KW_INT, "keyword before comment");
+    token_destroy(token);
+    
+    token = lexer_next_token(lexer);
+    TEST_ASSERT_EQUAL(token->type, TOKEN_IDENTIFIER, "identifier after comment");
+    token_destroy(token);
+    
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: lexer EOF detection */
+static int test_lexer_eof(void)
+{
+    const char *test_filename = "/tmp/cforge_test_lex_eof.c";
+    const char *content = "x";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    TEST_ASSERT_NOT_NULL(src, "source file created");
+    
+    lexer_t *lexer = lexer_create(src);
+    TEST_ASSERT_EQUAL(lexer_eof(lexer), 0, "not EOF at start");
+    
+    token_t *token = lexer_next_token(lexer);
+    TEST_ASSERT_EQUAL(token->type, TOKEN_IDENTIFIER, "scanned identifier");
+    token_destroy(token);
+    
+    token = lexer_next_token(lexer);
+    TEST_ASSERT_EQUAL(token->type, TOKEN_EOF, "EOF token");
+    TEST_ASSERT_EQUAL(lexer_eof(lexer), 1, "EOF detected");
+    token_destroy(token);
+    
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: lexer sequence of tokens */
+static int test_lexer_token_sequence(void)
+{
+    const char *test_filename = "/tmp/cforge_test_lex_seq.c";
+    const char *content = "int main() { return 0; }";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    TEST_ASSERT_NOT_NULL(src, "source file created");
+    
+    lexer_t *lexer = lexer_create(src);
+    
+    token_type_t expected[] = {
+        TOKEN_KW_INT, TOKEN_IDENTIFIER, TOKEN_LPAREN, TOKEN_RPAREN,
+        TOKEN_LBRACE, TOKEN_KW_RETURN, TOKEN_INT_LITERAL, TOKEN_SEMICOLON,
+        TOKEN_RBRACE, TOKEN_EOF
+    };
+    
+    for (size_t i = 0; i < sizeof(expected) / sizeof(expected[0]); i++) {
+        token_t *token = lexer_next_token(lexer);
+        TEST_ASSERT_EQUAL(token->type, expected[i], "token sequence correct");
+        token_destroy(token);
+    }
+    
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
 /* Main test runner */
 int main(void)
 {
@@ -508,6 +888,7 @@ int main(void)
     printf("  CForge Compiler Test Suite\n");
     printf("  Phase 1: Source Manager\n");
     printf("  Phase 2: Token System\n");
+    printf("  Phase 3: Lexer\n");
     printf("=====================================\n\n");
 
     /* Run all tests */
@@ -530,6 +911,21 @@ int main(void)
     run_test("token_various_data", test_token_various_data);
     run_test("token_operators", test_token_operators);
     run_test("token_delimiters", test_token_delimiters);
+    
+    /* Lexer tests */
+    run_test("lexer_create_destroy", test_lexer_create_destroy);
+    run_test("lexer_identifier", test_lexer_identifier);
+    run_test("lexer_keyword", test_lexer_keyword);
+    run_test("lexer_integer_literal", test_lexer_integer_literal);
+    run_test("lexer_hex_octal_literals", test_lexer_hex_octal_literals);
+    run_test("lexer_string_literal", test_lexer_string_literal);
+    run_test("lexer_char_literal", test_lexer_char_literal);
+    run_test("lexer_operators", test_lexer_operators);
+    run_test("lexer_delimiters", test_lexer_delimiters);
+    run_test("lexer_line_comment", test_lexer_line_comment);
+    run_test("lexer_block_comment", test_lexer_block_comment);
+    run_test("lexer_eof", test_lexer_eof);
+    run_test("lexer_token_sequence", test_lexer_token_sequence);
 
     /* Print summary */
     printf("\n");

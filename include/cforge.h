@@ -153,4 +153,26 @@ void token_print_debug(const token_t *token);
 /* Keyword lookup */
 token_type_t token_lookup_keyword(const char *text, size_t length);
 
+/* ===== Phase 3: Lexer ===== */
+
+/* Lexer state machine */
+typedef struct {
+    const source_file_t *source;    /* Reference to source file */
+    size_t current_pos;             /* Current position in source */
+    size_t token_start_pos;         /* Start of current token */
+} lexer_t;
+
+/* Lexer creation and destruction */
+lexer_t *lexer_create(const source_file_t *source);
+void lexer_destroy(lexer_t *lexer);
+
+/* Lexer operations */
+token_t *lexer_next_token(lexer_t *lexer);
+void lexer_peek_token(const lexer_t *lexer, token_t *out_token);
+
+/* Lexer utilities */
+int lexer_eof(const lexer_t *lexer);
+size_t lexer_current_position(const lexer_t *lexer);
+void lexer_reset(lexer_t *lexer);
+
 #endif /* CFORGE_H */

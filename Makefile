@@ -17,10 +17,10 @@ TARGET := $(BUILD_DIR)/cforge
 TEST_TARGET := $(BUILD_DIR)/test_runner
 
 # Source files
-MAIN_SRCS := $(SRC_DIR)/main.c $(SRC_DIR)/source_file.c $(SRC_DIR)/token.c
+MAIN_SRCS := $(SRC_DIR)/main.c $(SRC_DIR)/source_file.c $(SRC_DIR)/token.c $(SRC_DIR)/lexer.c
 MAIN_OBJS := $(MAIN_SRCS:$(SRC_DIR)/%.c=$(BUILD_DIR)/%.o)
 
-TEST_SRCS := $(TEST_DIR)/test_runner.c $(SRC_DIR)/source_file.c $(SRC_DIR)/token.c
+TEST_SRCS := $(TEST_DIR)/test_runner.c $(SRC_DIR)/source_file.c $(SRC_DIR)/token.c $(SRC_DIR)/lexer.c
 TEST_OBJS := $(TEST_SRCS:$(TEST_DIR)/%.c=$(BUILD_DIR)/%.o)
 TEST_OBJS := $(TEST_OBJS:$(SRC_DIR)/%.c=$(BUILD_DIR)/%.o)
 
