@@ -491,4 +491,23 @@ void parser_error_at(parser_t *parser, source_location_t location,
                      const char *message);
 int parser_had_error(const parser_t *parser);
 
+/* ===== PHASE 5: Expression Parser ===== */
+
+/* Expression parsing - recursive descent with operator precedence */
+ast_node_t *parser_parse_expression(parser_t *parser);
+ast_node_t *parser_parse_assignment(parser_t *parser);
+ast_node_t *parser_parse_logical_or(parser_t *parser);
+ast_node_t *parser_parse_logical_and(parser_t *parser);
+ast_node_t *parser_parse_bitwise_or(parser_t *parser);
+ast_node_t *parser_parse_bitwise_xor(parser_t *parser);
+ast_node_t *parser_parse_bitwise_and(parser_t *parser);
+ast_node_t *parser_parse_equality(parser_t *parser);
+ast_node_t *parser_parse_relational(parser_t *parser);
+ast_node_t *parser_parse_shift(parser_t *parser);
+ast_node_t *parser_parse_additive(parser_t *parser);
+ast_node_t *parser_parse_multiplicative(parser_t *parser);
+ast_node_t *parser_parse_unary(parser_t *parser);
+ast_node_t *parser_parse_postfix(parser_t *parser);
+ast_node_t *parser_parse_primary(parser_t *parser);
+
 #endif /* CFORGE_H */

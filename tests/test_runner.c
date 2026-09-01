@@ -1366,6 +1366,473 @@ static int test_parser_error(void)
     return 1;
 }
 
+/* ===== PHASE 5: EXPRESSION PARSER TESTS ===== */
+
+/* Test: Parse simple identifier */
+static int test_expr_parse_identifier(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_id.c";
+    const char *content = "x";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "identifier expression parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_IDENTIFIER, "kind is IDENTIFIER");
+    TEST_ASSERT_EQUAL(parser_had_error(parser), 0, "no parse errors");
+    
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse integer literal */
+static int test_expr_parse_int_literal(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_int.c";
+    const char *content = "42";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "int literal expression parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_INT_LITERAL, "kind is INT_LITERAL");
+    TEST_ASSERT_EQUAL(expr->data.int_literal.value, 42, "value is 42");
+    
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse simple addition (2 + 3) */
+static int test_expr_parse_addition(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_add.c";
+    const char *content = "2+3";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "addition expression parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_BINARY_EXPR, "kind is BINARY_EXPR");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.operator, TOKEN_PLUS, "operator is PLUS");
+    
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse operator precedence (2 + 3 * 4 should be 2 + (3 * 4)) */
+static int test_expr_parse_precedence(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_prec.c";
+    const char *content = "2+3*4";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "precedence expression parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_BINARY_EXPR, "outer is BINARY_EXPR");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.operator, TOKEN_PLUS, "outer operator is PLUS");
+    
+    /* Right side should be multiplication */
+    ast_node_t *right = expr->data.binary_expr.right;
+    TEST_ASSERT_EQUAL(right->kind, AST_BINARY_EXPR, "right is BINARY_EXPR");
+    TEST_ASSERT_EQUAL(right->data.binary_expr.operator, TOKEN_STAR, "right operator is STAR");
+    
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse parenthesized expression */
+static int test_expr_parse_parenthesized(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_paren.c";
+    const char *content = "(x)";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "parenthesized expression parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_IDENTIFIER, "inner is IDENTIFIER");
+    
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse unary NOT (!x) */
+static int test_expr_parse_unary_not(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_not.c";
+    const char *content = "!x";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "unary NOT expression parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_UNARY_EXPR, "kind is UNARY_EXPR");
+    TEST_ASSERT_EQUAL(expr->data.unary_expr.operator, TOKEN_LOGICAL_NOT, "operator is NOT");
+    
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse function call (f()) */
+static int test_expr_parse_function_call(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_call.c";
+    const char *content = "f()";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "function call expression parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_CALL_EXPR, "kind is CALL_EXPR");
+    TEST_ASSERT_EQUAL(expr->data.call_expr.num_arguments, 0, "no arguments");
+    
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse function call with arguments (f(x, y)) */
+static int test_expr_parse_function_call_args(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_call_args.c";
+    const char *content = "f(x,y)";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "function call with args parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_CALL_EXPR, "kind is CALL_EXPR");
+    TEST_ASSERT_EQUAL(expr->data.call_expr.num_arguments, 2, "2 arguments");
+    
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse array subscript (arr[i]) */
+static int test_expr_parse_subscript(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_sub.c";
+    const char *content = "arr[i]";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "subscript expression parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_SUBSCRIPT_EXPR, "kind is SUBSCRIPT_EXPR");
+    
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse member access (obj.x) */
+static int test_expr_parse_member_dot(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_member.c";
+    const char *content = "obj.x";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "member access expression parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_MEMBER_EXPR, "kind is MEMBER_EXPR");
+    TEST_ASSERT_EQUAL(expr->data.member_expr.is_arrow, 0, "not arrow access");
+    
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse pointer member access (ptr->x) */
+static int test_expr_parse_member_arrow(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_arrow.c";
+    const char *content = "ptr->x";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "pointer member access parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_MEMBER_EXPR, "kind is MEMBER_EXPR");
+    TEST_ASSERT_EQUAL(expr->data.member_expr.is_arrow, 1, "is arrow access");
+    
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse string literal */
+static int test_expr_parse_string_literal(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_str.c";
+    const char *content = "\"hello\"";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "string literal expression parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_STRING_LITERAL, "kind is STRING_LITERAL");
+    
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse logical AND (x && y) */
+static int test_expr_parse_logical_and(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_and.c";
+    const char *content = "x&&y";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "logical AND expression parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_BINARY_EXPR, "kind is BINARY_EXPR");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.operator, TOKEN_LOGICAL_AND, "operator is AND");
+    
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse logical OR (x || y) */
+static int test_expr_parse_logical_or(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_or.c";
+    const char *content = "x||y";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "logical OR expression parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_BINARY_EXPR, "kind is BINARY_EXPR");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.operator, TOKEN_LOGICAL_OR, "operator is OR");
+    
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse equality operator (x == y) */
+static int test_expr_parse_equality(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_eq.c";
+    const char *content = "x==y";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "equality expression parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_BINARY_EXPR, "kind is BINARY_EXPR");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.operator, TOKEN_EQ, "operator is EQUAL");
+    
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse relational operator (x < y) */
+static int test_expr_parse_relational(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_rel.c";
+    const char *content = "x<y";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "relational expression parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_BINARY_EXPR, "kind is BINARY_EXPR");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.operator, TOKEN_LT, "operator is LESS");
+    
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse unary minus (-x) */
+static int test_expr_parse_unary_minus(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_uminus.c";
+    const char *content = "-x";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "unary minus expression parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_UNARY_EXPR, "kind is UNARY_EXPR");
+    TEST_ASSERT_EQUAL(expr->data.unary_expr.operator, TOKEN_MINUS, "operator is MINUS");
+    
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse postfix increment (x++) */
+static int test_expr_parse_postfix_increment(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_postinc.c";
+    const char *content = "x++";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "postfix increment expression parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_UNARY_EXPR, "kind is UNARY_EXPR");
+    TEST_ASSERT_EQUAL(expr->data.unary_expr.is_postfix, 1, "is postfix");
+    
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse complex expression (1 + 2 * (3 - 4)) */
+static int test_expr_parse_complex(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_complex.c";
+    const char *content = "1+2*(3-4)";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "complex expression parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_BINARY_EXPR, "outer is BINARY_EXPR");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.operator, TOKEN_PLUS, "outer operator is PLUS");
+    
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse chained member access (obj.x.y) */
+static int test_expr_parse_chained_member(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_chain.c";
+    const char *content = "obj.x.y";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "chained member access parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_MEMBER_EXPR, "kind is MEMBER_EXPR");
+    
+    /* Inner should also be member access */
+    ast_node_t *inner = expr->data.member_expr.object;
+    TEST_ASSERT_EQUAL(inner->kind, AST_MEMBER_EXPR, "inner is MEMBER_EXPR");
+    
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
 /* Main test runner */
 int main(void)
 {
@@ -1376,6 +1843,7 @@ int main(void)
     printf("  Phase 2: Token System\n");
     printf("  Phase 3: Lexer\n");
     printf("  Phase 4: AST + Parser Infrastructure\n");
+    printf("  Phase 5: Expression Parser\n");
     printf("=====================================\n\n");
 
     /* Run all tests */
@@ -1445,6 +1913,28 @@ int main(void)
     run_test("parser_eof", test_parser_eof);
     run_test("parser_lookahead", test_parser_lookahead);
     run_test("parser_error", test_parser_error);
+    
+    /* Expression Parser tests */
+    run_test("expr_parse_identifier", test_expr_parse_identifier);
+    run_test("expr_parse_int_literal", test_expr_parse_int_literal);
+    run_test("expr_parse_addition", test_expr_parse_addition);
+    run_test("expr_parse_precedence", test_expr_parse_precedence);
+    run_test("expr_parse_parenthesized", test_expr_parse_parenthesized);
+    run_test("expr_parse_unary_not", test_expr_parse_unary_not);
+    run_test("expr_parse_function_call", test_expr_parse_function_call);
+    run_test("expr_parse_function_call_args", test_expr_parse_function_call_args);
+    run_test("expr_parse_subscript", test_expr_parse_subscript);
+    run_test("expr_parse_member_dot", test_expr_parse_member_dot);
+    run_test("expr_parse_member_arrow", test_expr_parse_member_arrow);
+    run_test("expr_parse_string_literal", test_expr_parse_string_literal);
+    run_test("expr_parse_logical_and", test_expr_parse_logical_and);
+    run_test("expr_parse_logical_or", test_expr_parse_logical_or);
+    run_test("expr_parse_equality", test_expr_parse_equality);
+    run_test("expr_parse_relational", test_expr_parse_relational);
+    run_test("expr_parse_unary_minus", test_expr_parse_unary_minus);
+    run_test("expr_parse_postfix_increment", test_expr_parse_postfix_increment);
+    run_test("expr_parse_complex", test_expr_parse_complex);
+    run_test("expr_parse_chained_member", test_expr_parse_chained_member);
 
     /* Print summary */
     printf("\n");

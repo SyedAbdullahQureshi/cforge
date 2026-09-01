@@ -197,3 +197,615 @@ int parser_had_error(const parser_t *parser)
     }
     return parser->had_error;
 }
+
+/* ===== PHASE 5: Expression Parser ===== */
+
+/* 
+ * Recursive descent expression parser with operator precedence.
+ * Based on C operator precedence (highest to lowest):
+ *   1. Primary: literals, identifiers, (), postfix ++/--, [], ., ->
+ *   2. Unary: prefix ++/--, !, ~, -, +, *, &, sizeof
+ *   3. Multiplicative: *, /, %
+ *   4. Additive: +, -
+ *   5. Shift: <<, >>
+ *   6. Relational: <, >, <=, >=
+ *   7. Equality: ==, !=
+ *   8. Bitwise AND: &
+ *   9. Bitwise XOR: ^
+ *   10. Bitwise OR: |
+ *   11. Logical AND: &&
+ *   12. Logical OR: ||
+ *   13. Assignment: =, +=, -=, *=, /=, %=, etc. (right-associative)
+ */
+
+/* Top-level expression parsing (same as assignment for now) */
+ast_node_t *parser_parse_expression(parser_t *parser)
+{
+    if (parser == NULL) {
+        return NULL;
+    }
+    return parser_parse_assignment(parser);
+}
+
+/* Assignment expression (lowest precedence, right-associative) */
+ast_node_t *parser_parse_assignment(parser_t *parser)
+{
+    if (parser == NULL) {
+        return NULL;
+    }
+    
+    /* For Phase 5, we only parse the RHS of assignments (identifiers/literals)
+     * Full assignment parsing (with =, +=, -=, etc.) deferred to Phase 6 */
+    return parser_parse_logical_or(parser);
+}
+
+/* Logical OR (||) - left-associative */
+ast_node_t *parser_parse_logical_or(parser_t *parser)
+{
+    if (parser == NULL) {
+        return NULL;
+    }
+    
+    ast_node_t *left = parser_parse_logical_and(parser);
+    if (left == NULL) {
+        return NULL;
+    }
+    
+    while (parser_check(parser, TOKEN_LOGICAL_OR)) {
+        source_location_t op_loc = parser_peek(parser)->location;
+        token_type_t op = parser_peek(parser)->type;
+        parser_advance(parser);
+        
+        ast_node_t *right = parser_parse_logical_and(parser);
+        if (right == NULL) {
+            parser_error(parser, "Expected expression after ||");
+            ast_destroy(left);
+            return NULL;
+        }
+        
+        left = ast_create_binary_expr(left, right, op, op_loc);
+    }
+    
+    return left;
+}
+
+/* Logical AND (&&) - left-associative */
+ast_node_t *parser_parse_logical_and(parser_t *parser)
+{
+    if (parser == NULL) {
+        return NULL;
+    }
+    
+    ast_node_t *left = parser_parse_bitwise_or(parser);
+    if (left == NULL) {
+        return NULL;
+    }
+    
+    while (parser_check(parser, TOKEN_LOGICAL_AND)) {
+        source_location_t op_loc = parser_peek(parser)->location;
+        token_type_t op = parser_peek(parser)->type;
+        parser_advance(parser);
+        
+        ast_node_t *right = parser_parse_bitwise_or(parser);
+        if (right == NULL) {
+            parser_error(parser, "Expected expression after &&");
+            ast_destroy(left);
+            return NULL;
+        }
+        
+        left = ast_create_binary_expr(left, right, op, op_loc);
+    }
+    
+    return left;
+}
+
+/* Bitwise OR (|) - left-associative */
+ast_node_t *parser_parse_bitwise_or(parser_t *parser)
+{
+    if (parser == NULL) {
+        return NULL;
+    }
+    
+    ast_node_t *left = parser_parse_bitwise_xor(parser);
+    if (left == NULL) {
+        return NULL;
+    }
+    
+    while (parser_check(parser, TOKEN_PIPE)) {
+        source_location_t op_loc = parser_peek(parser)->location;
+        token_type_t op = parser_peek(parser)->type;
+        parser_advance(parser);
+        
+        ast_node_t *right = parser_parse_bitwise_xor(parser);
+        if (right == NULL) {
+            parser_error(parser, "Expected expression after |");
+            ast_destroy(left);
+            return NULL;
+        }
+        
+        left = ast_create_binary_expr(left, right, op, op_loc);
+    }
+    
+    return left;
+}
+
+/* Bitwise XOR (^) - left-associative */
+ast_node_t *parser_parse_bitwise_xor(parser_t *parser)
+{
+    if (parser == NULL) {
+        return NULL;
+    }
+    
+    ast_node_t *left = parser_parse_bitwise_and(parser);
+    if (left == NULL) {
+        return NULL;
+    }
+    
+    while (parser_check(parser, TOKEN_CARET)) {
+        source_location_t op_loc = parser_peek(parser)->location;
+        token_type_t op = parser_peek(parser)->type;
+        parser_advance(parser);
+        
+        ast_node_t *right = parser_parse_bitwise_and(parser);
+        if (right == NULL) {
+            parser_error(parser, "Expected expression after ^");
+            ast_destroy(left);
+            return NULL;
+        }
+        
+        left = ast_create_binary_expr(left, right, op, op_loc);
+    }
+    
+    return left;
+}
+
+/* Bitwise AND (&) - left-associative */
+ast_node_t *parser_parse_bitwise_and(parser_t *parser)
+{
+    if (parser == NULL) {
+        return NULL;
+    }
+    
+    ast_node_t *left = parser_parse_equality(parser);
+    if (left == NULL) {
+        return NULL;
+    }
+    
+    while (parser_check(parser, TOKEN_AMPERSAND)) {
+        source_location_t op_loc = parser_peek(parser)->location;
+        token_type_t op = parser_peek(parser)->type;
+        parser_advance(parser);
+        
+        ast_node_t *right = parser_parse_equality(parser);
+        if (right == NULL) {
+            parser_error(parser, "Expected expression after &");
+            ast_destroy(left);
+            return NULL;
+        }
+        
+        left = ast_create_binary_expr(left, right, op, op_loc);
+    }
+    
+    return left;
+}
+
+/* Equality (==, !=) - left-associative */
+ast_node_t *parser_parse_equality(parser_t *parser)
+{
+    if (parser == NULL) {
+        return NULL;
+    }
+    
+    ast_node_t *left = parser_parse_relational(parser);
+    if (left == NULL) {
+        return NULL;
+    }
+    
+    while (parser_check(parser, TOKEN_EQ) || parser_check(parser, TOKEN_NEQ)) {
+        source_location_t op_loc = parser_peek(parser)->location;
+        token_type_t op = parser_peek(parser)->type;
+        parser_advance(parser);
+        
+        ast_node_t *right = parser_parse_relational(parser);
+        if (right == NULL) {
+            parser_error(parser, "Expected expression after ==, !=");
+            ast_destroy(left);
+            return NULL;
+        }
+        
+        left = ast_create_binary_expr(left, right, op, op_loc);
+    }
+    
+    return left;
+}
+
+/* Relational (<, >, <=, >=) - left-associative */
+ast_node_t *parser_parse_relational(parser_t *parser)
+{
+    if (parser == NULL) {
+        return NULL;
+    }
+    
+    ast_node_t *left = parser_parse_shift(parser);
+    if (left == NULL) {
+        return NULL;
+    }
+    
+    while (parser_check(parser, TOKEN_LT) || parser_check(parser, TOKEN_GT) ||
+           parser_check(parser, TOKEN_LTE) || parser_check(parser, TOKEN_GTE)) {
+        source_location_t op_loc = parser_peek(parser)->location;
+        token_type_t op = parser_peek(parser)->type;
+        parser_advance(parser);
+        
+        ast_node_t *right = parser_parse_shift(parser);
+        if (right == NULL) {
+            parser_error(parser, "Expected expression after <, >, <=, >=");
+            ast_destroy(left);
+            return NULL;
+        }
+        
+        left = ast_create_binary_expr(left, right, op, op_loc);
+    }
+    
+    return left;
+}
+
+/* Shift (<<, >>) - left-associative */
+ast_node_t *parser_parse_shift(parser_t *parser)
+{
+    if (parser == NULL) {
+        return NULL;
+    }
+    
+    ast_node_t *left = parser_parse_additive(parser);
+    if (left == NULL) {
+        return NULL;
+    }
+    
+    while (parser_check(parser, TOKEN_LSHIFT) || parser_check(parser, TOKEN_RSHIFT)) {
+        source_location_t op_loc = parser_peek(parser)->location;
+        token_type_t op = parser_peek(parser)->type;
+        parser_advance(parser);
+        
+        ast_node_t *right = parser_parse_additive(parser);
+        if (right == NULL) {
+            parser_error(parser, "Expected expression after <<, >>");
+            ast_destroy(left);
+            return NULL;
+        }
+        
+        left = ast_create_binary_expr(left, right, op, op_loc);
+    }
+    
+    return left;
+}
+
+/* Additive (+, -) - left-associative */
+ast_node_t *parser_parse_additive(parser_t *parser)
+{
+    if (parser == NULL) {
+        return NULL;
+    }
+    
+    ast_node_t *left = parser_parse_multiplicative(parser);
+    if (left == NULL) {
+        return NULL;
+    }
+    
+    while (parser_check(parser, TOKEN_PLUS) || parser_check(parser, TOKEN_MINUS)) {
+        source_location_t op_loc = parser_peek(parser)->location;
+        token_type_t op = parser_peek(parser)->type;
+        parser_advance(parser);
+        
+        ast_node_t *right = parser_parse_multiplicative(parser);
+        if (right == NULL) {
+            parser_error(parser, "Expected expression after +, -");
+            ast_destroy(left);
+            return NULL;
+        }
+        
+        left = ast_create_binary_expr(left, right, op, op_loc);
+    }
+    
+    return left;
+}
+
+/* Multiplicative (*, /, %) - left-associative */
+ast_node_t *parser_parse_multiplicative(parser_t *parser)
+{
+    if (parser == NULL) {
+        return NULL;
+    }
+    
+    ast_node_t *left = parser_parse_unary(parser);
+    if (left == NULL) {
+        return NULL;
+    }
+    
+    while (parser_check(parser, TOKEN_STAR) || parser_check(parser, TOKEN_SLASH) ||
+           parser_check(parser, TOKEN_PERCENT)) {
+        source_location_t op_loc = parser_peek(parser)->location;
+        token_type_t op = parser_peek(parser)->type;
+        parser_advance(parser);
+        
+        ast_node_t *right = parser_parse_unary(parser);
+        if (right == NULL) {
+            parser_error(parser, "Expected expression after *, /, %");
+            ast_destroy(left);
+            return NULL;
+        }
+        
+        left = ast_create_binary_expr(left, right, op, op_loc);
+    }
+    
+    return left;
+}
+
+/* Unary (prefix) operators: !, ~, -, +, ++, --, *, &, sizeof */
+ast_node_t *parser_parse_unary(parser_t *parser)
+{
+    if (parser == NULL) {
+        return NULL;
+    }
+    
+    token_t *token = parser_peek(parser);
+    if (token == NULL) {
+        return NULL;
+    }
+    
+    /* Check for prefix unary operators */
+    if (token->type == TOKEN_LOGICAL_NOT || token->type == TOKEN_TILDE ||
+        token->type == TOKEN_MINUS || token->type == TOKEN_PLUS ||
+        token->type == TOKEN_INCREMENT || token->type == TOKEN_DECREMENT ||
+        token->type == TOKEN_STAR || token->type == TOKEN_AMPERSAND) {
+        
+        source_location_t op_loc = token->location;
+        token_type_t op = token->type;
+        parser_advance(parser);
+        
+        ast_node_t *operand = parser_parse_unary(parser);
+        if (operand == NULL) {
+            parser_error(parser, "Expected expression after unary operator");
+            return NULL;
+        }
+        
+        return ast_create_unary_expr(operand, op, 0, op_loc);
+    }
+    
+    /* No prefix unary operator, parse postfix */
+    return parser_parse_postfix(parser);
+}
+
+/* Postfix operators: ++, --, [], ., ->, () */
+ast_node_t *parser_parse_postfix(parser_t *parser)
+{
+    if (parser == NULL) {
+        return NULL;
+    }
+    
+    ast_node_t *expr = parser_parse_primary(parser);
+    if (expr == NULL) {
+        return NULL;
+    }
+    
+    while (1) {
+        token_t *token = parser_peek(parser);
+        if (token == NULL) {
+            break;
+        }
+        
+        if (token->type == TOKEN_INCREMENT || token->type == TOKEN_DECREMENT) {
+            /* Postfix ++ or -- */
+            source_location_t op_loc = token->location;
+            token_type_t op = token->type;
+            parser_advance(parser);
+            expr = ast_create_unary_expr(expr, op, 1, op_loc);
+        }
+        else if (token->type == TOKEN_LBRACKET) {
+            /* Array subscript: expr[index] */
+            parser_advance(parser);
+            
+            ast_node_t *index = parser_parse_expression(parser);
+            if (index == NULL) {
+                parser_error(parser, "Expected expression in array subscript");
+                ast_destroy(expr);
+                return NULL;
+            }
+            
+            if (!parser_match(parser, TOKEN_RBRACKET)) {
+                parser_error(parser, "Expected ] after array subscript");
+                ast_destroy(expr);
+                ast_destroy(index);
+                return NULL;
+            }
+            
+            expr = ast_create_subscript_expr(expr, index, token->location);
+        }
+        else if (token->type == TOKEN_DOT) {
+            /* Member access: expr.member */
+            parser_advance(parser);
+            
+            token_t *member_token = parser_peek(parser);
+            if (member_token == NULL || member_token->type != TOKEN_IDENTIFIER) {
+                parser_error(parser, "Expected member name after .");
+                ast_destroy(expr);
+                return NULL;
+            }
+            
+            const char *member_name = member_token->text;
+            size_t member_len = member_token->length;
+            parser_advance(parser);
+            
+            expr = ast_create_member_expr(expr, member_name, member_len, 0, token->location);
+        }
+        else if (token->type == TOKEN_ARROW) {
+            /* Pointer member access: expr->member */
+            parser_advance(parser);
+            
+            token_t *member_token = parser_peek(parser);
+            if (member_token == NULL || member_token->type != TOKEN_IDENTIFIER) {
+                parser_error(parser, "Expected member name after ->");
+                ast_destroy(expr);
+                return NULL;
+            }
+            
+            const char *member_name = member_token->text;
+            size_t member_len = member_token->length;
+            parser_advance(parser);
+            
+            expr = ast_create_member_expr(expr, member_name, member_len, 1, token->location);
+        }
+        else if (token->type == TOKEN_LPAREN) {
+            /* Function call: expr(args) */
+            parser_advance(parser);
+            
+            ast_node_t *call = ast_create_call_expr(expr, token->location);
+            
+            /* Parse arguments until ) */
+            if (!parser_check(parser, TOKEN_RPAREN)) {
+                while (1) {
+                    ast_node_t *arg = parser_parse_expression(parser);
+                    if (arg == NULL) {
+                        parser_error(parser, "Expected expression as function argument");
+                        ast_destroy(call);
+                        return NULL;
+                    }
+                    
+                    ast_add_argument(call, arg);
+                    
+                    if (!parser_check(parser, TOKEN_COMMA)) {
+                        break;
+                    }
+                    parser_advance(parser);  /* Skip comma */
+                }
+            }
+            
+            if (!parser_match(parser, TOKEN_RPAREN)) {
+                parser_error(parser, "Expected ) after function arguments");
+                ast_destroy(call);
+                return NULL;
+            }
+            
+            expr = call;
+        }
+        else {
+            /* No more postfix operators */
+            break;
+        }
+    }
+    
+    return expr;
+}
+
+/* Primary expressions: literals, identifiers, parenthesized expressions */
+ast_node_t *parser_parse_primary(parser_t *parser)
+{
+    if (parser == NULL) {
+        return NULL;
+    }
+    
+    token_t *token = parser_peek(parser);
+    if (token == NULL) {
+        parser_error(parser, "Unexpected end of input");
+        return NULL;
+    }
+    
+    /* Integer literal */
+    if (token->type == TOKEN_INT_LITERAL) {
+        /* Parse integer value from token text */
+        char *endptr;
+        long value = strtol(token->text, &endptr, 0);
+        source_location_t loc = token->location;
+        parser_advance(parser);
+        return ast_create_int_literal(value, token->text, token->length, loc);
+    }
+    
+    /* Character literal */
+    if (token->type == TOKEN_CHAR_LITERAL) {
+        /* For char literals, extract the character value from the token text */
+        char value = '\0';
+        if (token->length >= 3) {  /* 'x' is at least 3 chars with quotes */
+            value = token->text[1];  /* Character is between quotes */
+        }
+        source_location_t loc = token->location;
+        parser_advance(parser);
+        return ast_create_char_literal(value, token->text, token->length, loc);
+    }
+    
+    /* String literal */
+    if (token->type == TOKEN_STRING_LITERAL) {
+        /* String value is in token->text (with quotes), store the raw string */
+        source_location_t loc = token->location;
+        /* For Phase 5, store raw string; Phase 7+ will decode it */
+        parser_advance(parser);
+        return ast_create_string_literal(token->text, token->length, token->text, token->length, loc);
+    }
+    
+    /* Identifier */
+    if (token->type == TOKEN_IDENTIFIER) {
+        const char *name = token->text;
+        size_t len = token->length;
+        source_location_t loc = token->location;
+        parser_advance(parser);
+        return ast_create_identifier(name, len, loc);
+    }
+    
+    /* Parenthesized expression */
+    if (token->type == TOKEN_LPAREN) {
+        parser_advance(parser);
+        
+        ast_node_t *expr = parser_parse_expression(parser);
+        if (expr == NULL) {
+            parser_error(parser, "Expected expression in parentheses");
+            return NULL;
+        }
+        
+        if (!parser_match(parser, TOKEN_RPAREN)) {
+            parser_error(parser, "Expected ) after expression");
+            ast_destroy(expr);
+            return NULL;
+        }
+        
+        return expr;
+    }
+    
+    /* Cast expression: (type) expr - simplified for Phase 5
+     * Only handle simple type casts like (int), (char), etc.
+     * Full type parsing deferred to Phase 7+ */
+    if (token->type == TOKEN_LPAREN) {
+        token_t *next = parser_peek_ahead(parser, 1);
+        if (next != NULL && (next->type == TOKEN_KW_INT || next->type == TOKEN_KW_CHAR ||
+                             next->type == TOKEN_KW_VOID)) {
+            /* This looks like a cast - parse it */
+            parser_advance(parser);  /* Skip ( */
+            
+            type_specifier_t target_type = TYPE_INT;  /* Default */
+            if (next->type == TOKEN_KW_INT) {
+                target_type = TYPE_INT;
+            } else if (next->type == TOKEN_KW_CHAR) {
+                target_type = TYPE_CHAR;
+            } else if (next->type == TOKEN_KW_VOID) {
+                target_type = TYPE_VOID;
+            }
+            
+            parser_advance(parser);  /* Skip type keyword */
+            
+            if (!parser_match(parser, TOKEN_RPAREN)) {
+                parser_error(parser, "Expected ) after cast type");
+                return NULL;
+            }
+            
+            ast_node_t *operand = parser_parse_unary(parser);
+            if (operand == NULL) {
+                parser_error(parser, "Expected expression after cast");
+                return NULL;
+            }
+            
+            return ast_create_cast_expr(target_type, 0, operand, token->location);
+        }
+    }
+    
+    /* Error: unexpected token */
+    parser_error(parser, "Unexpected token in expression");
+    return NULL;
+}
