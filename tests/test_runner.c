@@ -880,6 +880,492 @@ static int test_lexer_token_sequence(void)
     return 1;
 }
 
+/* ===== PHASE 4: AST FOUNDATION TESTS ===== */
+
+/* Test: AST node creation - identifier */
+static int test_ast_create_identifier(void)
+{
+    source_location_t loc = { .line = 1, .column = 1, .byte_offset = 0 };
+    ast_node_t *node = ast_create_identifier("x", 1, loc);
+    TEST_ASSERT_NOT_NULL(node, "identifier created");
+    TEST_ASSERT_EQUAL(node->kind, AST_IDENTIFIER, "kind is IDENTIFIER");
+    TEST_ASSERT_EQUAL(node->data.identifier.name_length, 1, "name length correct");
+    ast_destroy(node);
+    return 1;
+}
+
+/* Test: AST node creation - int literal */
+static int test_ast_create_int_literal(void)
+{
+    source_location_t loc = { .line = 1, .column = 1, .byte_offset = 0 };
+    ast_node_t *node = ast_create_int_literal(42, "42", 2, loc);
+    TEST_ASSERT_NOT_NULL(node, "int literal created");
+    TEST_ASSERT_EQUAL(node->kind, AST_INT_LITERAL, "kind is INT_LITERAL");
+    TEST_ASSERT_EQUAL(node->data.int_literal.value, 42, "value correct");
+    ast_destroy(node);
+    return 1;
+}
+
+/* Test: AST node creation - binary expression */
+static int test_ast_create_binary_expr(void)
+{
+    source_location_t loc = { .line = 1, .column = 1, .byte_offset = 0 };
+    ast_node_t *left = ast_create_int_literal(1, "1", 1, loc);
+    ast_node_t *right = ast_create_int_literal(2, "2", 1, loc);
+    ast_node_t *expr = ast_create_binary_expr(left, right, TOKEN_PLUS, loc);
+    
+    TEST_ASSERT_NOT_NULL(expr, "binary expr created");
+    TEST_ASSERT_EQUAL(expr->kind, AST_BINARY_EXPR, "kind is BINARY_EXPR");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.operator, TOKEN_PLUS, "operator correct");
+    
+    ast_destroy(expr);
+    return 1;
+}
+
+/* Test: AST node creation - function declaration */
+static int test_ast_create_function_decl(void)
+{
+    source_location_t loc = { .line = 1, .column = 1, .byte_offset = 0 };
+    ast_node_t *func = ast_create_function_decl("main", 4, TYPE_INT, loc);
+    
+    TEST_ASSERT_NOT_NULL(func, "function decl created");
+    TEST_ASSERT_EQUAL(func->kind, AST_FUNCTION_DECL, "kind is FUNCTION_DECL");
+    TEST_ASSERT_EQUAL(func->data.function_decl.return_type, TYPE_INT, "return type correct");
+    
+    ast_destroy(func);
+    return 1;
+}
+
+/* Test: AST node creation - compound statement */
+static int test_ast_create_compound_stmt(void)
+{
+    source_location_t loc = { .line = 1, .column = 1, .byte_offset = 0 };
+    ast_node_t *compound = ast_create_compound_stmt();
+    TEST_ASSERT_NOT_NULL(compound, "compound stmt created");
+    TEST_ASSERT_EQUAL(compound->kind, AST_COMPOUND_STMT, "kind is COMPOUND_STMT");
+    TEST_ASSERT_EQUAL(compound->data.compound_stmt.num_statements, 0, "initially empty");
+    
+    /* Add a statement */
+    ast_node_t *stmt = ast_create_expr_stmt(ast_create_int_literal(42, "42", 2, loc));
+    ast_add_statement(compound, stmt);
+    TEST_ASSERT_EQUAL(compound->data.compound_stmt.num_statements, 1, "statement added");
+    
+    ast_destroy(compound);
+    return 1;
+}
+
+/* Test: AST node creation - return statement */
+static int test_ast_create_return_stmt(void)
+{
+    source_location_t loc = { .line = 1, .column = 1, .byte_offset = 0 };
+    ast_node_t *ret_value = ast_create_int_literal(0, "0", 1, loc);
+    ast_node_t *ret_stmt = ast_create_return_stmt(ret_value, loc);
+    
+    TEST_ASSERT_NOT_NULL(ret_stmt, "return stmt created");
+    TEST_ASSERT_EQUAL(ret_stmt->kind, AST_RETURN_STMT, "kind is RETURN_STMT");
+    
+    ast_destroy(ret_stmt);
+    return 1;
+}
+
+/* Test: AST node creation - if statement */
+static int test_ast_create_if_stmt(void)
+{
+    source_location_t loc = { .line = 1, .column = 1, .byte_offset = 0 };
+    ast_node_t *cond = ast_create_identifier("x", 1, loc);
+    ast_node_t *then_stmt = ast_create_expr_stmt(ast_create_int_literal(1, "1", 1, loc));
+    ast_node_t *if_stmt = ast_create_if_stmt(cond, then_stmt, NULL);
+    
+    TEST_ASSERT_NOT_NULL(if_stmt, "if stmt created");
+    TEST_ASSERT_EQUAL(if_stmt->kind, AST_IF_STMT, "kind is IF_STMT");
+    TEST_ASSERT_EQUAL(if_stmt->data.if_stmt.else_stmt, NULL, "no else clause");
+    
+    ast_destroy(if_stmt);
+    return 1;
+}
+
+/* Test: AST node creation - variable declaration */
+static int test_ast_create_var_decl(void)
+{
+    source_location_t loc = { .line = 1, .column = 1, .byte_offset = 0 };
+    ast_node_t *var = ast_create_var_decl("x", 1, TYPE_INT, loc);
+    
+    TEST_ASSERT_NOT_NULL(var, "var decl created");
+    TEST_ASSERT_EQUAL(var->kind, AST_VAR_DECL, "kind is VAR_DECL");
+    TEST_ASSERT_EQUAL(var->data.var_decl.type, TYPE_INT, "type correct");
+    
+    ast_destroy(var);
+    return 1;
+}
+
+/* Test: AST translation unit */
+static int test_ast_translation_unit(void)
+{
+    source_location_t loc = { .line = 1, .column = 1, .byte_offset = 0 };
+    ast_node_t *tu = ast_create_translation_unit();
+    
+    TEST_ASSERT_NOT_NULL(tu, "translation unit created");
+    TEST_ASSERT_EQUAL(tu->kind, AST_TRANSLATION_UNIT, "kind is TRANSLATION_UNIT");
+    TEST_ASSERT_EQUAL(tu->data.translation_unit.num_declarations, 0, "initially empty");
+    
+    /* Add a function declaration */
+    ast_node_t *func = ast_create_function_decl("main", 4, TYPE_INT, loc);
+    ast_add_declaration(tu, func);
+    TEST_ASSERT_EQUAL(tu->data.translation_unit.num_declarations, 1, "declaration added");
+    
+    ast_destroy(tu);
+    return 1;
+}
+
+/* Test: AST function with parameters */
+static int test_ast_function_parameters(void)
+{
+    source_location_t loc = { .line = 1, .column = 1, .byte_offset = 0 };
+    ast_node_t *func = ast_create_function_decl("add", 3, TYPE_INT, loc);
+    
+    TEST_ASSERT_EQUAL(func->data.function_decl.parameters.num_params, 0, "initially no params");
+    
+    ast_add_parameter(func, "a", 1, TYPE_INT);
+    ast_add_parameter(func, "b", 1, TYPE_INT);
+    
+    TEST_ASSERT_EQUAL(func->data.function_decl.parameters.num_params, 2, "params added");
+    
+    ast_destroy(func);
+    return 1;
+}
+
+/* Test: AST function call expression */
+static int test_ast_call_expr(void)
+{
+    source_location_t loc = { .line = 1, .column = 1, .byte_offset = 0 };
+    ast_node_t *func_id = ast_create_identifier("printf", 6, loc);
+    ast_node_t *call = ast_create_call_expr(func_id, loc);
+    
+    TEST_ASSERT_NOT_NULL(call, "call expr created");
+    TEST_ASSERT_EQUAL(call->kind, AST_CALL_EXPR, "kind is CALL_EXPR");
+    TEST_ASSERT_EQUAL(call->data.call_expr.num_arguments, 0, "initially no args");
+    
+    /* Add arguments */
+    ast_add_argument(call, ast_create_identifier("x", 1, loc));
+    TEST_ASSERT_EQUAL(call->data.call_expr.num_arguments, 1, "argument added");
+    
+    ast_destroy(call);
+    return 1;
+}
+
+/* Test: AST unary expression */
+static int test_ast_unary_expr(void)
+{
+    source_location_t loc = { .line = 1, .column = 1, .byte_offset = 0 };
+    ast_node_t *operand = ast_create_identifier("x", 1, loc);
+    ast_node_t *unary = ast_create_unary_expr(operand, TOKEN_LOGICAL_NOT, 0, loc);
+    
+    TEST_ASSERT_NOT_NULL(unary, "unary expr created");
+    TEST_ASSERT_EQUAL(unary->kind, AST_UNARY_EXPR, "kind is UNARY_EXPR");
+    TEST_ASSERT_EQUAL(unary->data.unary_expr.operator, TOKEN_LOGICAL_NOT, "operator correct");
+    TEST_ASSERT_EQUAL(unary->data.unary_expr.is_postfix, 0, "prefix unary");
+    
+    ast_destroy(unary);
+    return 1;
+}
+
+/* Test: AST while loop */
+static int test_ast_while_stmt(void)
+{
+    source_location_t loc = { .line = 1, .column = 1, .byte_offset = 0 };
+    ast_node_t *cond = ast_create_identifier("x", 1, loc);
+    ast_node_t *body = ast_create_compound_stmt();
+    ast_node_t *while_stmt = ast_create_while_stmt(cond, body);
+    
+    TEST_ASSERT_NOT_NULL(while_stmt, "while stmt created");
+    TEST_ASSERT_EQUAL(while_stmt->kind, AST_WHILE_STMT, "kind is WHILE_STMT");
+    
+    ast_destroy(while_stmt);
+    return 1;
+}
+
+/* Test: AST for loop */
+static int test_ast_for_stmt(void)
+{
+    source_location_t loc = { .line = 1, .column = 1, .byte_offset = 0 };
+    ast_node_t *init = ast_create_var_decl("i", 1, TYPE_INT, loc);
+    ast_node_t *cond = ast_create_identifier("i", 1, loc);
+    ast_node_t *update = ast_create_unary_expr(ast_create_identifier("i", 1, loc), TOKEN_INCREMENT, 1, loc);
+    ast_node_t *body = ast_create_compound_stmt();
+    ast_node_t *for_stmt = ast_create_for_stmt(init, cond, update, body);
+    
+    TEST_ASSERT_NOT_NULL(for_stmt, "for stmt created");
+    TEST_ASSERT_EQUAL(for_stmt->kind, AST_FOR_STMT, "kind is FOR_STMT");
+    
+    ast_destroy(for_stmt);
+    return 1;
+}
+
+/* Test: AST string literal */
+static int test_ast_string_literal(void)
+{
+    source_location_t loc = { .line = 1, .column = 1, .byte_offset = 0 };
+    ast_node_t *str = ast_create_string_literal("hello", 5, "\"hello\"", 7, loc);
+    
+    TEST_ASSERT_NOT_NULL(str, "string literal created");
+    TEST_ASSERT_EQUAL(str->kind, AST_STRING_LITERAL, "kind is STRING_LITERAL");
+    TEST_ASSERT_EQUAL(str->data.string_literal.length, 5, "string length");
+    
+    ast_destroy(str);
+    return 1;
+}
+
+/* Test: AST cast expression */
+static int test_ast_cast_expr(void)
+{
+    source_location_t loc = { .line = 1, .column = 1, .byte_offset = 0 };
+    ast_node_t *operand = ast_create_identifier("x", 1, loc);
+    ast_node_t *cast = ast_create_cast_expr(TYPE_INT, 0, operand, loc);
+    
+    TEST_ASSERT_NOT_NULL(cast, "cast expr created");
+    TEST_ASSERT_EQUAL(cast->kind, AST_CAST_EXPR, "kind is CAST_EXPR");
+    
+    ast_destroy(cast);
+    return 1;
+}
+
+/* Test: AST member access */
+static int test_ast_member_expr(void)
+{
+    source_location_t loc = { .line = 1, .column = 1, .byte_offset = 0 };
+    ast_node_t *obj = ast_create_identifier("point", 5, loc);
+    ast_node_t *member = ast_create_member_expr(obj, "x", 1, 0, loc);
+    
+    TEST_ASSERT_NOT_NULL(member, "member expr created");
+    TEST_ASSERT_EQUAL(member->kind, AST_MEMBER_EXPR, "kind is MEMBER_EXPR");
+    TEST_ASSERT_EQUAL(member->data.member_expr.is_arrow, 0, "dot access");
+    
+    ast_destroy(member);
+    return 1;
+}
+
+/* Test: AST array subscript */
+static int test_ast_subscript_expr(void)
+{
+    source_location_t loc = { .line = 1, .column = 1, .byte_offset = 0 };
+    ast_node_t *array = ast_create_identifier("arr", 3, loc);
+    ast_node_t *index = ast_create_int_literal(0, "0", 1, loc);
+    ast_node_t *subscript = ast_create_subscript_expr(array, index, loc);
+    
+    TEST_ASSERT_NOT_NULL(subscript, "subscript expr created");
+    TEST_ASSERT_EQUAL(subscript->kind, AST_SUBSCRIPT_EXPR, "kind is SUBSCRIPT_EXPR");
+    
+    ast_destroy(subscript);
+    return 1;
+}
+
+/* Test: AST char literal */
+static int test_ast_char_literal(void)
+{
+    source_location_t loc = { .line = 1, .column = 1, .byte_offset = 0 };
+    ast_node_t *ch = ast_create_char_literal('x', "'x'", 3, loc);
+    
+    TEST_ASSERT_NOT_NULL(ch, "char literal created");
+    TEST_ASSERT_EQUAL(ch->kind, AST_CHAR_LITERAL, "kind is CHAR_LITERAL");
+    TEST_ASSERT_EQUAL(ch->data.char_literal.value, 'x', "char value");
+    
+    ast_destroy(ch);
+    return 1;
+}
+
+/* Test: AST break statement */
+static int test_ast_break_stmt(void)
+{
+    source_location_t loc = { .line = 1, .column = 1, .byte_offset = 0 };
+    ast_node_t *brk = ast_create_break_stmt(loc);
+    
+    TEST_ASSERT_NOT_NULL(brk, "break stmt created");
+    TEST_ASSERT_EQUAL(brk->kind, AST_BREAK_STMT, "kind is BREAK_STMT");
+    
+    ast_destroy(brk);
+    return 1;
+}
+
+/* Test: AST continue statement */
+static int test_ast_continue_stmt(void)
+{
+    source_location_t loc = { .line = 1, .column = 1, .byte_offset = 0 };
+    ast_node_t *cont = ast_create_continue_stmt(loc);
+    
+    TEST_ASSERT_NOT_NULL(cont, "continue stmt created");
+    TEST_ASSERT_EQUAL(cont->kind, AST_CONTINUE_STMT, "kind is CONTINUE_STMT");
+    
+    ast_destroy(cont);
+    return 1;
+}
+
+/* ===== PHASE 4: PARSER INFRASTRUCTURE TESTS ===== */
+
+/* Test: Parser creation from lexer */
+static int test_parser_create_destroy(void)
+{
+    const char *test_filename = "/tmp/cforge_test_parser.c";
+    const char *content = "int x = 42;";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    TEST_ASSERT_NOT_NULL(src, "source file created");
+    
+    lexer_t *lexer = lexer_create(src);
+    TEST_ASSERT_NOT_NULL(lexer, "lexer created");
+    
+    parser_t *parser = parser_create(lexer, src);
+    TEST_ASSERT_NOT_NULL(parser, "parser created");
+    TEST_ASSERT_EQUAL(parser->had_error, 0, "no initial errors");
+    
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parser token peek */
+static int test_parser_peek(void)
+{
+    const char *test_filename = "/tmp/cforge_test_parser_peek.c";
+    const char *content = "int";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    token_t *token = parser_peek(parser);
+    TEST_ASSERT_NOT_NULL(token, "peek returns token");
+    TEST_ASSERT_EQUAL(token->type, TOKEN_KW_INT, "peeked token type correct");
+    
+    /* Peek should not advance */
+    token_t *token2 = parser_peek(parser);
+    TEST_ASSERT_EQUAL(token->type, token2->type, "peek non-destructive");
+    
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parser token advance */
+static int test_parser_advance(void)
+{
+    const char *test_filename = "/tmp/cforge_test_parser_adv.c";
+    const char *content = "int x";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    token_t *token1 = parser_peek(parser);
+    TEST_ASSERT_EQUAL(token1->type, TOKEN_KW_INT, "first token is int");
+    
+    parser_advance(parser);
+    token_t *token2 = parser_peek(parser);
+    TEST_ASSERT_EQUAL(token2->type, TOKEN_IDENTIFIER, "advanced to identifier");
+    
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parser check and match */
+static int test_parser_check_match(void)
+{
+    const char *test_filename = "/tmp/cforge_test_parser_match.c";
+    const char *content = "int";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    TEST_ASSERT_EQUAL(parser_check(parser, TOKEN_KW_INT), 1, "check succeeds");
+    TEST_ASSERT_EQUAL(parser_match(parser, TOKEN_KW_INT), 1, "match succeeds");
+    TEST_ASSERT_EQUAL(parser_check(parser, TOKEN_KW_INT), 0, "check fails after match");
+    
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parser EOF detection */
+static int test_parser_eof(void)
+{
+    const char *test_filename = "/tmp/cforge_test_parser_eof.c";
+    const char *content = "x";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    TEST_ASSERT_EQUAL(parser_eof(parser), 0, "not at EOF initially");
+    
+    parser_advance(parser);  /* Skip identifier */
+    parser_advance(parser);  /* Skip EOF token */
+    
+    TEST_ASSERT_EQUAL(parser_eof(parser), 1, "at EOF after all tokens");
+    
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parser lookahead */
+static int test_parser_lookahead(void)
+{
+    const char *test_filename = "/tmp/cforge_test_parser_la.c";
+    const char *content = "int x = 42";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    token_t *tok0 = parser_peek(parser);
+    token_t *tok1 = parser_peek_ahead(parser, 1);
+    token_t *tok2 = parser_peek_ahead(parser, 2);
+    
+    TEST_ASSERT_EQUAL(tok0->type, TOKEN_KW_INT, "token 0 is int");
+    TEST_ASSERT_EQUAL(tok1->type, TOKEN_IDENTIFIER, "token 1 is identifier");
+    TEST_ASSERT_EQUAL(tok2->type, TOKEN_ASSIGN, "token 2 is assign");
+    
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parser error handling */
+static int test_parser_error(void)
+{
+    const char *test_filename = "/tmp/cforge_test_parser_err.c";
+    const char *content = "int";
+    
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+    
+    TEST_ASSERT_EQUAL(parser_had_error(parser), 0, "no error initially");
+    
+    parser_error(parser, "test error");
+    
+    TEST_ASSERT_EQUAL(parser_had_error(parser), 1, "error detected");
+    
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
 /* Main test runner */
 int main(void)
 {
@@ -889,6 +1375,7 @@ int main(void)
     printf("  Phase 1: Source Manager\n");
     printf("  Phase 2: Token System\n");
     printf("  Phase 3: Lexer\n");
+    printf("  Phase 4: AST + Parser Infrastructure\n");
     printf("=====================================\n\n");
 
     /* Run all tests */
@@ -926,6 +1413,38 @@ int main(void)
     run_test("lexer_block_comment", test_lexer_block_comment);
     run_test("lexer_eof", test_lexer_eof);
     run_test("lexer_token_sequence", test_lexer_token_sequence);
+    
+    /* AST Foundation tests */
+    run_test("ast_create_identifier", test_ast_create_identifier);
+    run_test("ast_create_int_literal", test_ast_create_int_literal);
+    run_test("ast_create_binary_expr", test_ast_create_binary_expr);
+    run_test("ast_create_function_decl", test_ast_create_function_decl);
+    run_test("ast_create_compound_stmt", test_ast_create_compound_stmt);
+    run_test("ast_create_return_stmt", test_ast_create_return_stmt);
+    run_test("ast_create_if_stmt", test_ast_create_if_stmt);
+    run_test("ast_create_var_decl", test_ast_create_var_decl);
+    run_test("ast_translation_unit", test_ast_translation_unit);
+    run_test("ast_function_parameters", test_ast_function_parameters);
+    run_test("ast_call_expr", test_ast_call_expr);
+    run_test("ast_unary_expr", test_ast_unary_expr);
+    run_test("ast_while_stmt", test_ast_while_stmt);
+    run_test("ast_for_stmt", test_ast_for_stmt);
+    run_test("ast_string_literal", test_ast_string_literal);
+    run_test("ast_cast_expr", test_ast_cast_expr);
+    run_test("ast_member_expr", test_ast_member_expr);
+    run_test("ast_subscript_expr", test_ast_subscript_expr);
+    run_test("ast_char_literal", test_ast_char_literal);
+    run_test("ast_break_stmt", test_ast_break_stmt);
+    run_test("ast_continue_stmt", test_ast_continue_stmt);
+    
+    /* Parser Infrastructure tests */
+    run_test("parser_create_destroy", test_parser_create_destroy);
+    run_test("parser_peek", test_parser_peek);
+    run_test("parser_advance", test_parser_advance);
+    run_test("parser_check_match", test_parser_check_match);
+    run_test("parser_eof", test_parser_eof);
+    run_test("parser_lookahead", test_parser_lookahead);
+    run_test("parser_error", test_parser_error);
 
     /* Print summary */
     printf("\n");
