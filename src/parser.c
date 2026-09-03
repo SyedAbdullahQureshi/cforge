@@ -227,16 +227,47 @@ ast_node_t *parser_parse_expression(parser_t *parser)
     return parser_parse_assignment(parser);
 }
 
-/* Assignment expression (lowest precedence, right-associative) */
+/* Assignment expression (lowest precedence, right-associative).
+ * LHS is a logical-or expression (conditional expressions not yet implemented).
+ * RHS is parsed recursively so a = b = c becomes a = (b = c).
+ */
 ast_node_t *parser_parse_assignment(parser_t *parser)
 {
     if (parser == NULL) {
         return NULL;
     }
-    
-    /* For Phase 5, we only parse the RHS of assignments (identifiers/literals)
-     * Full assignment parsing (with =, +=, -=, etc.) deferred to Phase 6 */
-    return parser_parse_logical_or(parser);
+
+    ast_node_t *left = parser_parse_logical_or(parser);
+    if (left == NULL) {
+        return NULL;
+    }
+
+    token_t *token = parser_peek(parser);
+    if (token == NULL) {
+        return left;
+    }
+
+    if (token->type == TOKEN_ASSIGN ||
+        token->type == TOKEN_PLUS_ASSIGN ||
+        token->type == TOKEN_MINUS_ASSIGN ||
+        token->type == TOKEN_STAR_ASSIGN ||
+        token->type == TOKEN_SLASH_ASSIGN) {
+
+        source_location_t op_loc = token->location;
+        token_type_t op = token->type;
+        parser_advance(parser);
+
+        ast_node_t *right = parser_parse_assignment(parser);
+        if (right == NULL) {
+            parser_error(parser, "Expected expression after assignment operator");
+            ast_destroy(left);
+            return NULL;
+        }
+
+        return ast_create_binary_expr(left, right, op, op_loc);
+    }
+
+    return left;
 }
 
 /* Logical OR (||) - left-associative */

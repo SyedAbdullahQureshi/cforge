@@ -1833,6 +1833,193 @@ static int test_expr_parse_chained_member(void)
     return 1;
 }
 
+/* ===== PHASE 6a: ASSIGNMENT EXPRESSION TESTS ===== */
+
+/* Test: Parse simple assignment (x = 1) */
+static int test_expr_parse_assign(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_assign.c";
+    const char *content = "x=1";
+
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "assignment expression parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_BINARY_EXPR, "kind is BINARY_EXPR");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.operator, TOKEN_ASSIGN, "operator is ASSIGN");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.left->kind, AST_IDENTIFIER, "LHS is IDENTIFIER");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.right->kind, AST_INT_LITERAL, "RHS is INT_LITERAL");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.right->data.int_literal.value, 1, "RHS value is 1");
+    TEST_ASSERT_EQUAL(parser_had_error(parser), 0, "no parse errors");
+
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse plus-assign (x += 2) */
+static int test_expr_parse_plus_assign(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_plus_assign.c";
+    const char *content = "x+=2";
+
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "plus-assign expression parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_BINARY_EXPR, "kind is BINARY_EXPR");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.operator, TOKEN_PLUS_ASSIGN, "operator is PLUS_ASSIGN");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.right->data.int_literal.value, 2, "RHS value is 2");
+
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse minus-assign (x -= 2) */
+static int test_expr_parse_minus_assign(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_minus_assign.c";
+    const char *content = "x-=2";
+
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "minus-assign expression parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_BINARY_EXPR, "kind is BINARY_EXPR");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.operator, TOKEN_MINUS_ASSIGN, "operator is MINUS_ASSIGN");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.right->data.int_literal.value, 2, "RHS value is 2");
+
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse star-assign (x *= 2) */
+static int test_expr_parse_star_assign(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_star_assign.c";
+    const char *content = "x*=2";
+
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "star-assign expression parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_BINARY_EXPR, "kind is BINARY_EXPR");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.operator, TOKEN_STAR_ASSIGN, "operator is STAR_ASSIGN");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.right->data.int_literal.value, 2, "RHS value is 2");
+
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse slash-assign (x /= 2) */
+static int test_expr_parse_slash_assign(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_slash_assign.c";
+    const char *content = "x/=2";
+
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "slash-assign expression parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_BINARY_EXPR, "kind is BINARY_EXPR");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.operator, TOKEN_SLASH_ASSIGN, "operator is SLASH_ASSIGN");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.right->data.int_literal.value, 2, "RHS value is 2");
+
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Parse chained assignment right-associatively (a = b = c) */
+static int test_expr_parse_assign_chain(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_assign_chain.c";
+    const char *content = "a=b=c";
+
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "chained assignment parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_BINARY_EXPR, "outer is BINARY_EXPR");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.operator, TOKEN_ASSIGN, "outer operator is ASSIGN");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.left->kind, AST_IDENTIFIER, "outer LHS is IDENTIFIER");
+
+    ast_node_t *right = expr->data.binary_expr.right;
+    TEST_ASSERT_EQUAL(right->kind, AST_BINARY_EXPR, "RHS is BINARY_EXPR (a = (b = c))");
+    TEST_ASSERT_EQUAL(right->data.binary_expr.operator, TOKEN_ASSIGN, "inner operator is ASSIGN");
+    TEST_ASSERT_EQUAL(right->data.binary_expr.left->kind, AST_IDENTIFIER, "inner LHS is IDENTIFIER");
+    TEST_ASSERT_EQUAL(right->data.binary_expr.right->kind, AST_IDENTIFIER, "inner RHS is IDENTIFIER");
+    TEST_ASSERT_EQUAL(parser_had_error(parser), 0, "no parse errors");
+
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
+/* Test: Assignment RHS preserves additive precedence (x = 1 + 2) */
+static int test_expr_parse_assign_precedence(void)
+{
+    const char *test_filename = "/tmp/cforge_test_expr_assign_prec.c";
+    const char *content = "x=1+2";
+
+    source_file_t *src = test_create_source(test_filename, content);
+    lexer_t *lexer = lexer_create(src);
+    parser_t *parser = parser_create(lexer, src);
+
+    ast_node_t *expr = parser_parse_expression(parser);
+    TEST_ASSERT_NOT_NULL(expr, "assignment with addition parsed");
+    TEST_ASSERT_EQUAL(expr->kind, AST_BINARY_EXPR, "outer is BINARY_EXPR");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.operator, TOKEN_ASSIGN, "outer operator is ASSIGN");
+    TEST_ASSERT_EQUAL(expr->data.binary_expr.left->kind, AST_IDENTIFIER, "LHS is IDENTIFIER");
+
+    ast_node_t *right = expr->data.binary_expr.right;
+    TEST_ASSERT_EQUAL(right->kind, AST_BINARY_EXPR, "RHS is BINARY_EXPR");
+    TEST_ASSERT_EQUAL(right->data.binary_expr.operator, TOKEN_PLUS, "RHS operator is PLUS");
+    TEST_ASSERT_EQUAL(right->data.binary_expr.left->kind, AST_INT_LITERAL, "addend left is INT_LITERAL");
+    TEST_ASSERT_EQUAL(right->data.binary_expr.right->kind, AST_INT_LITERAL, "addend right is INT_LITERAL");
+    TEST_ASSERT_EQUAL(parser_had_error(parser), 0, "no parse errors");
+
+    ast_destroy(expr);
+    parser_destroy(parser);
+    lexer_destroy(lexer);
+    source_file_destroy(src);
+    remove(test_filename);
+    return 1;
+}
+
 /* Main test runner */
 int main(void)
 {
@@ -1844,6 +2031,7 @@ int main(void)
     printf("  Phase 3: Lexer\n");
     printf("  Phase 4: AST + Parser Infrastructure\n");
     printf("  Phase 5: Expression Parser\n");
+    printf("  Phase 6a: Assignment Expressions\n");
     printf("=====================================\n\n");
 
     /* Run all tests */
@@ -1935,6 +2123,15 @@ int main(void)
     run_test("expr_parse_postfix_increment", test_expr_parse_postfix_increment);
     run_test("expr_parse_complex", test_expr_parse_complex);
     run_test("expr_parse_chained_member", test_expr_parse_chained_member);
+
+    /* Assignment expression tests (Phase 6a) */
+    run_test("expr_parse_assign", test_expr_parse_assign);
+    run_test("expr_parse_plus_assign", test_expr_parse_plus_assign);
+    run_test("expr_parse_minus_assign", test_expr_parse_minus_assign);
+    run_test("expr_parse_star_assign", test_expr_parse_star_assign);
+    run_test("expr_parse_slash_assign", test_expr_parse_slash_assign);
+    run_test("expr_parse_assign_chain", test_expr_parse_assign_chain);
+    run_test("expr_parse_assign_precedence", test_expr_parse_assign_precedence);
 
     /* Print summary */
     printf("\n");
