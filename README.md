@@ -163,3 +163,13 @@ MIT License. See LICENSE file for details.
 **Author**: Ali Hassan  
 **Started**: August 2026  
 **Repository**: [GitHub](https://github.com/alihassan/)
+
+## Building this fork
+
+The original compiler is by Ali Hassan. This fork uses the system C compiler
+and tracks header dependencies for incremental builds. Choose a compiler with
+`make CC=gcc` or `make CC=clang`. Use a separate build directory for each.
+
+```sh
+make BUILD_DIR=build/gcc CC=gcc all run-tests
+```

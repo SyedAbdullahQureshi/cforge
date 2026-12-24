@@ -1,8 +1,9 @@
 # CForge Compiler Makefile
 
 # Compiler and flags
-CC := clang
-CFLAGS := -Wall -Wextra -Wpedantic -std=c99 -g
+# Use the platform compiler unless the caller selects another.
+CC ?= cc
+CFLAGS := -Wall -Wextra -Wpedantic -std=c99 -g -MMD -MP
 LDFLAGS :=
 
 # Directories
@@ -23,6 +24,9 @@ MAIN_OBJS := $(MAIN_SRCS:$(SRC_DIR)/%.c=$(BUILD_DIR)/%.o)
 TEST_SRCS := $(TEST_DIR)/test_runner.c $(SRC_DIR)/source_file.c $(SRC_DIR)/token.c $(SRC_DIR)/lexer.c $(SRC_DIR)/ast.c $(SRC_DIR)/parser.c
 TEST_OBJS := $(TEST_SRCS:$(TEST_DIR)/%.c=$(BUILD_DIR)/%.o)
 TEST_OBJS := $(TEST_OBJS:$(SRC_DIR)/%.c=$(BUILD_DIR)/%.o)
+
+.DEFAULT_GOAL := all
+-include $(wildcard $(BUILD_DIR)/*.d)
 
 # Default target
 all: $(TARGET)
